@@ -16,7 +16,7 @@ void main() {
       expect(close.retryable, isTrue);
     }
     for (final code in [4009, 4001]) {
-      expect(classifyControlClose(code, '').retryable, isFalse);
+      expect(classifyControlClose(code, '').retryable, isTrue);
     }
   });
 
@@ -27,13 +27,23 @@ void main() {
     expect(classifyControlClose(1013, 'server shutdown').rediscoverGateway, isFalse);
   });
 
-  test('replacement, auth and unknown application codes do not retain tunnels', () {
+  test('replacement, auth and version application closes do not retain tunnels', () {
     expect(classifyControlClose(4003, 'CONNECTION_REPLACED').replaced, isTrue);
-    for (final code in [4001, 4002, 4003, 4004, 4008, 4011, 4012, 4999]) {
-      expect(classifyControlClose(code, 'AUTH_INVALID').retryable, isFalse);
+    for (final code in [4002, 4003, 4004, 4011]) {
+      expect(classifyControlClose(code, '').retryable, isFalse);
     }
-    for (final code in [1000, 1001, 1006, 1011, 1012, 1013]) {
-      expect(classifyControlClose(code, '').retryable, isTrue);
+    for (final reason in ['AUTH_INVALID', 'TOKEN_EXPIRED', 'DEVICE_REVOKED']) {
+      expect(classifyControlClose(4001, reason).retryable, isFalse);
     }
+  });
+
+  test('transport-level closes always return to the reconnect path', () {
+    // A suspended socket, a proxy reset or a policy close carries no
+    // application semantics: retry instead of sticking on 连接失败.
+    for (final code in [1000, 1001, 1002, 1003, 1006, 1008, 1011, 1012, 1013, 1015, 4008, 4012, 4999, null]) {
+      expect(classifyControlClose(code, '').retryable, isTrue, reason: 'close code $code');
+      expect(classifyControlClose(code, 'AUTH_INVALID').retryable, isTrue, reason: 'close code $code');
+    }
+    expect(classifyControlClose(4001, 'unrecognized reason').retryable, isTrue);
   });
 }

@@ -3,7 +3,10 @@
 // Ported from ds-harness-remote 77604776 packages/protocol/src/close-semantics.ts.
 
 /// Close reasons, not bare application codes, distinguish a Server restart
-/// from heartbeat expiry. Unknown application codes are terminal.
+/// from heartbeat expiry. Only the application closes in [_terminalCloses]
+/// stop reconnecting; every other code (1002/1003/1008/1015, proxy resets, a
+/// suspended socket's missing code) is a transport result and must return to
+/// the reconnect path.
 class ControlCloseClassification {
   const ControlCloseClassification({
     required this.serverShutdown,
@@ -29,7 +32,14 @@ ControlCloseClassification classifyControlClose(int? code, String? reason) {
     serverShutdown: shutdown,
     heartbeatTimeout: heartbeat,
     rediscoverGateway: code == 1013 && reason == 'rediscover gateway',
-    retryable: shutdown || heartbeat || const [1000, 1001, 1006, 1011, 1012, 1013].contains(code ?? 1006),
+    retryable: shutdown || heartbeat || !_terminalClose(code, normalized),
     replaced: code == 4003,
   );
 }
+
+/// The only application closes that carry stop-retrying semantics: rejected
+/// credentials (4001 with an auth reason, 4002), takeover by another client
+/// (4003), a revoked device (4004) and an unsupported protocol (4011).
+bool _terminalClose(int? code, String normalizedReason) =>
+    const {4002, 4003, 4004, 4011}.contains(code) ||
+    (code == 4001 && const {'AUTH_INVALID', 'TOKEN_EXPIRED', 'DEVICE_REVOKED'}.contains(normalizedReason));

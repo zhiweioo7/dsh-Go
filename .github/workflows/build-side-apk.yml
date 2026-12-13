@@ -1,0 +1,44 @@
+# Builds a side APK (package io.github.ccch1mneyyy.dsh_app.test, named
+# "DSH Go 测试") on a GitHub-hosted Ubuntu runner: no local toolchain needed.
+# The side build installs next to the released app and keeps its own data.
+#
+# Fork usage: Actions → Build side APK → Run workflow, then download the
+# apk artifact from the finished run. Release builds without key.properties
+# fall back to the runner's throwaway debug key, so a later run's APK will
+# not install over an earlier side build; uninstall the test app first.
+name: Build side APK
+
+on:
+  workflow_dispatch:
+
+env:
+  TZ: Asia/Shanghai
+  GRADLE_OPTS: -Xmx2560m -XX:MaxMetaspaceSize=768m -Dorg.gradle.daemon=false -Dorg.gradle.vfs.watch=false -Dorg.gradle.workers.max=2
+
+jobs:
+  apk:
+    name: Build the side APK (arm64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the toolchain (JDK 17, Flutter, Android SDK/NDK)
+        run: bash tooling/setup-toolchain.sh
+
+      - name: Build the arm64 runtime
+        run: |
+          source tooling/env.sh
+          bash runtime/build-runtime.sh arm64-v8a
+
+      - name: Build the side APK
+        run: |
+          source tooling/env.sh
+          tooling/build-apk.sh --side --no-companion --no-star --keep-daemon
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsh-go-side-apk
+          path: app/build/app/outputs/flutter-apk/app-arm64-release.apk
+          retention-days: 14
