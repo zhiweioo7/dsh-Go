@@ -24,7 +24,11 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install the toolchain (JDK 17, Flutter, Android SDK/NDK)
-        run: bash tooling/setup-toolchain.sh
+        # The hosted runner sits outside China: fetch Flutter artifacts from
+        # the official bucket (storage.flutter-io.cn times out from there).
+        run: |
+          sed -i 's|https://storage.flutter-io.cn|https://storage.googleapis.com|g' tooling/setup-toolchain.sh
+          bash tooling/setup-toolchain.sh
 
       - name: Build the arm64 runtime
         run: |
